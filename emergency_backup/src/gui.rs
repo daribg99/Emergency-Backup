@@ -1,19 +1,30 @@
 use winit::{
-    dpi::{LogicalSize, LogicalPosition},
+    dpi::{LogicalPosition, PhysicalSize},
     event::{Event, WindowEvent},
     event_loop::{ControlFlow, EventLoop},
     window::{Window, WindowBuilder},
 };
-use crate::input::{handle_mouse_input, is_circle_drawn};
+use crate::input::{handle_mouse_input, is_circle_drawn, is_horizontal_line_drawn};
 use crate::backup::perform_backup;
-use std::sync::{Mutex, Arc};
+use std::sync::{Arc, Mutex};
+use native_dialog::{MessageDialog, MessageType}; // Import per gestire gli alert
 
 pub fn create_window(event_loop: &EventLoop<()>) -> Window {
-    WindowBuilder::new()
+    let window = WindowBuilder::new()
         .with_title("Backup Tool")
-        .with_inner_size(LogicalSize::new(700.0, 500.0))
         .build(event_loop)
-        .unwrap()
+        .unwrap();
+
+    let monitor = &event_loop.primary_monitor().unwrap();
+
+    // Ottieni le dimensioni fisiche del monitor
+    let size = monitor.size();
+    // Imposta la posizione della finestra nell'angolo in alto a sinistra
+    window.set_outer_position(LogicalPosition::new(0, 0));
+    // Imposta le dimensioni della finestra in modo che corrispondano a quelle del monitor
+    window.set_inner_size(PhysicalSize::new(size.width, size.height));
+
+    window
 }
 
 pub fn run(event_loop: EventLoop<()>, window: Window, source_dir: String, destination_dir: String) {
@@ -33,7 +44,6 @@ pub fn run(event_loop: EventLoop<()>, window: Window, source_dir: String, destin
                 event: WindowEvent::CloseRequested,
                 ..
             } => {
-                println!("Finestra chiusa");
                 *control_flow = ControlFlow::Exit;
             }
             Event::WindowEvent {
@@ -59,21 +69,41 @@ pub fn run(event_loop: EventLoop<()>, window: Window, source_dir: String, destin
                     let mut mouse_positions = mouse_positions_clone.lock().unwrap();
                     mouse_positions.push(logical_position);
 
-                    if is_circle_drawn(&mouse_positions) {
-                        if awaiting_confirmation {
-                            println!("Conferma rilevata. Avvio del backup...");
-                            if let Err(e) = perform_backup(&source_dir, &destination_dir) {
-                                eprintln!("Failed to perform backup: {}", e);
-                            } else {
-                                println!("Backup completato con successo");
-                            }
-                            *control_flow = ControlFlow::Exit; // Esci dopo il backup
-                        } else {
-                            println!("Comando di attivazione rilevato. Disegna un altro cerchio per confermare il backup.");
-                            awaiting_confirmation = true;
-                        }
-                        mouse_positions.clear(); // Reset delle posizioni del mouse dopo il backup
+                    if !awaiting_confirmation && is_circle_drawn(&mouse_positions) {
+                        MessageDialog::new()
+                            .set_type(MessageType::Info)
+                            .set_title("Comando Rilevato")
+                            .set_text("Comando di attivazione rilevato. Disegna un tratto orizzontale per confermare il backup.")
+                            .show_alert()
+                            .unwrap();
+                        awaiting_confirmation = true;
+                        mouse_positions.clear();
                     }
+                    if awaiting_confirmation && is_horizontal_line_drawn(&mouse_positions) {
+                            MessageDialog::new()
+                            .set_type(MessageType::Info)
+                            .set_title("Backup in Corso")
+                            .set_text("Conferma rilevata. Avvio del backup...")
+                            .show_alert()
+                            .unwrap();
+                            if let Err(e) = perform_backup(&source_dir, &destination_dir) {
+                                MessageDialog::new()
+                                .set_type(MessageType::Error)
+                                .set_title("Errore")
+                                .set_text(&format!("Failed to perform backup: {}", e))
+                                .show_alert()
+                                .unwrap();
+                            } else {
+                                MessageDialog::new()
+                                .set_type(MessageType::Info)
+                                .set_title("Backup Completato")
+                                .set_text("Backup completato con successo.")
+                                .show_alert()
+                                .unwrap();
+                            }
+                            mouse_positions.clear();
+                            *control_flow = ControlFlow::Exit; // Esci dopo il backup
+                        }
                 }
             }
             _ => (),
