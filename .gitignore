@@ -1,0 +1,8 @@
+destination_folder/source_folder/.DS_Store
+# Default ignored files
+/shelf/
+/workspace.xml
+# Editor-based HTTP Client requests
+/httpRequests/
+/source_folder
+/destination_folder
