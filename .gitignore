@@ -6,3 +6,4 @@ destination_folder/source_folder/.DS_Store
 /httpRequests/
 /source_folder
 /destination_folder
+.DS_Store
