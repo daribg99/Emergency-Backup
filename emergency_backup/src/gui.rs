@@ -27,7 +27,7 @@ pub fn create_window(event_loop: &EventLoop<()>) -> Window {
     window
 }
 
-pub fn run(event_loop: EventLoop<()>, window: Window, source_dir: String, destination_dir: String) {
+pub fn run(event_loop: EventLoop<()>, window: Window, source_dir: String) {
     let mouse_positions = Arc::new(Mutex::new(Vec::new()));
     let left_button_pressed = Arc::new(Mutex::new(false));
 
@@ -86,7 +86,7 @@ pub fn run(event_loop: EventLoop<()>, window: Window, source_dir: String, destin
                             .set_text("Conferma rilevata. Avvio del backup...")
                             .show_alert()
                             .unwrap();
-                            if let Err(e) = perform_backup(&source_dir, &destination_dir) {
+                            if let Err(e) = perform_backup(&source_dir) {
                                 MessageDialog::new()
                                 .set_type(MessageType::Error)
                                 .set_title("Errore")
