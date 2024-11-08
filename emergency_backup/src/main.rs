@@ -2,13 +2,13 @@ mod backup;
 mod gui;
 mod input;
 
-use winit::event_loop::EventLoop;
-
 fn main() {
-    let event_loop = EventLoop::new();
-    let window = gui::create_window(&event_loop);
-
-    let source_directory = "../source_folder".to_string();
-
-    gui::run(event_loop, window, source_directory);
+    let options = eframe::NativeOptions::default();
+    
+    eframe::run_native(
+        "Backup Tool",
+        options,
+        Box::new(|_cc| Ok(Box::new(gui::MyApp::new()))),
+    ).expect("Error starting the application");
 }
+
