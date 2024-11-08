@@ -9,7 +9,6 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
-use std::process;
 
 // Struct per la configurazione persistente
 #[derive(Serialize, Deserialize, Default, Clone)]
@@ -78,12 +77,7 @@ impl MyApp {
 
 // Implementazione di `eframe::App` per gestire l'interfaccia e gli eventi
 impl eframe::App for MyApp {
-    fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
-        // Apri la finestra a schermo intero all'inizio
-        if !frame.info().window_info.fullscreen {
-            frame.set_fullscreen(true);
-        }
-
+    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         if !self.initial_audio_played && self.start_time.elapsed() > Duration::from_millis(100) {
             play_sound("src/audio/activation_command.mp3");
             self.initial_audio_played = true;
@@ -185,7 +179,7 @@ impl MyApp {
             }
 
             *backup_in_progress.lock().unwrap() = false;
-            process::exit(0); // Chiude completamente l'applicazione al termine del backup
+            std::process::exit(0); // Chiude completamente l'applicazione al termine del backup
         });
     }
 }
