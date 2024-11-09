@@ -35,7 +35,7 @@ pub fn is_horizontal_line_drawn(positions: &[Pos2]) -> bool {
     let is_horizontal = (last_pos.y - first_pos.y).abs() < tolerance;
 
     // Verifica che il movimento sia stato principalmente orizzontale e abbastanza lungo
-    let is_long_enough = (last_pos.x - first_pos.x).abs() > 100.0;
+    let is_long_enough = (last_pos.x - first_pos.x).abs() > 200.0;
 
     is_horizontal && is_long_enough
 }

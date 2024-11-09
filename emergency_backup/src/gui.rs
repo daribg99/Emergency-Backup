@@ -1,8 +1,10 @@
 use crate::backup::{get_connected_device, perform_backup};
 use crate::input::{is_circle_drawn, is_horizontal_line_drawn};
-use eframe::egui;
+
+use eframe::egui::{self, Button};
 use rodio::{Decoder, OutputStream, Sink};
 use serde::{Deserialize, Serialize};
+
 use std::fs::File;
 use std::io::BufReader;
 use std::path::Path;
@@ -10,7 +12,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-// Struct per la configurazione persistente
+
 #[derive(Serialize, Deserialize, Default, Clone)]
 struct AppConfig {
     source_dir: String,
@@ -20,20 +22,19 @@ struct AppConfig {
 impl AppConfig {
     fn load() -> Self {
         if Path::new("config.json").exists() {
-            let file = File::open("config.json").expect("Impossibile aprire il file di configurazione");
-            serde_json::from_reader(file).expect("Errore di parsing del file di configurazione")
+            let file = File::open("config.json").expect("Unable to open configuration file");
+            serde_json::from_reader(file).expect("Configuration file parsing error")
         } else {
             Self::default()
         }
     }
 
     fn save(&self) {
-        let file = File::create("config.json").expect("Impossibile creare il file di configurazione");
-        serde_json::to_writer_pretty(file, self).expect("Errore durante il salvataggio della configurazione");
+        let file = File::create("config.json").expect("Unable to create configuration file");
+        serde_json::to_writer_pretty(file, self).expect("Error saving configuration");
     }
 }
 
-// Funzione per riprodurre un suono
 fn play_sound(file_path: &str) {
     let (_stream, stream_handle) = OutputStream::try_default().unwrap();
     let sink = Sink::try_new(&stream_handle).unwrap();
@@ -45,17 +46,18 @@ fn play_sound(file_path: &str) {
     sink.sleep_until_end();
 }
 
-// Struttura principale dell'applicazione
 pub struct MyApp {
     config: AppConfig,
-    awaiting_confirmation: bool,
-    initial_audio_played: bool,
     start_time: Instant,
     mouse_positions: Vec<egui::Pos2>,
     backup_in_progress: Arc<Mutex<bool>>,
     show_settings_dialog: bool,
     selected_source: String,
     selected_extension: String,
+    window_initialized: bool,
+    initial_audio_played: bool,
+    awaiting_confirmation: bool,
+    backup_started: bool,
 }
 
 impl MyApp {
@@ -65,12 +67,14 @@ impl MyApp {
             config: config.clone(),
             selected_source: config.source_dir.clone(),
             selected_extension: config.file_extension.clone(),
-            awaiting_confirmation: false,
-            initial_audio_played: false,
             start_time: Instant::now(),
             mouse_positions: Vec::new(),
             backup_in_progress: Arc::new(Mutex::new(false)),
             show_settings_dialog: false,
+            window_initialized: false,
+            initial_audio_played: false,
+            awaiting_confirmation: false,
+            backup_started: false,
         }
     }
 }
@@ -78,49 +82,58 @@ impl MyApp {
 // Implementazione di `eframe::App` per gestire l'interfaccia e gli eventi
 impl eframe::App for MyApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        if !self.initial_audio_played && self.start_time.elapsed() > Duration::from_millis(100) {
-            play_sound("src/audio/activation_command.mp3");
-            self.initial_audio_played = true;
-        }
-
         egui::CentralPanel::default().show(ctx, |ui| {
-            ui.heading("Backup Tool");
-
-            if ui.button("Impostazioni").clicked() {
-                self.show_settings_dialog = true;
+            if self.window_initialized {
+                if !self.initial_audio_played && self.start_time.elapsed() > Duration::from_millis(100) {
+                    play_sound("src/audio/activation_command.mp3");
+                    self.initial_audio_played = true;
+                }
             }
+            self.window_initialized = true;
 
-            ui.label("Disegna il comando con il mouse:");
+            ui.horizontal(|ui| {
+                if ui.add(Button::new("Settings").min_size(egui::vec2(100.0, 40.0))).clicked() {
+                    self.show_settings_dialog = true;
+                }
+                ui.add_space(10.0);
+                if ui.add(Button::new("Start Backup").min_size(egui::vec2(100.0, 40.0))).clicked() {
+                    self.start_backup();
+                }
+            });
+
+            ui.vertical_centered(|ui| {
+                ui.heading("Draw the activation command using the mouse:");
+            });
+
             if ctx.input(|i| i.pointer.primary_down()) {
                 if let Some(pos) = ctx.input(|i| i.pointer.hover_pos()) {
                     self.mouse_positions.push(pos);
                 }
-            } else if !ctx.input(|i| i.pointer.primary_down()) && !self.mouse_positions.is_empty() {
-                if !self.awaiting_confirmation && is_circle_drawn(&self.mouse_positions) {
-                    play_sound("src/audio/confirmation_command.mp3");
-                    self.awaiting_confirmation = true;
-                    self.mouse_positions.clear();
-                } else if self.awaiting_confirmation && is_horizontal_line_drawn(&self.mouse_positions) {
-                    self.start_backup();
-                    self.awaiting_confirmation = false;
-                    self.mouse_positions.clear();
+                if !self.mouse_positions.is_empty() && !self.backup_started {
+                    if !self.awaiting_confirmation && is_circle_drawn(&self.mouse_positions) {
+                        play_sound("src/audio/confirmation_command.mp3");
+                        self.awaiting_confirmation = true;
+                    } else if self.awaiting_confirmation && is_horizontal_line_drawn(&self.mouse_positions) {
+                        self.start_backup();
+                        self.awaiting_confirmation = false;
+                        self.backup_started = true;
+                    }
                 }
-            }
-
-            if ui.button("Start Backup").clicked() {
-                self.start_backup();
+            } else {
+                self.mouse_positions.clear();
             }
         });
 
         if self.show_settings_dialog {
-            egui::Window::new("Impostazioni")
+            egui::Window::new("Settings")
                 .collapsible(false)
                 .resizable(false)
-                .default_size((300.0, 200.0))
+                .default_pos(egui::Pos2::new(10.0, 60.0))
                 .show(ctx, |ui| {
-                    ui.label("Seleziona la sorgente del backup:");
-
-                    egui::ComboBox::from_label("Sorgente")
+                    ui.add_space(10.0);
+                    ui.label("Select backup source:");
+                    ui.add_space(5.0);
+                    egui::ComboBox::from_label("")
                         .selected_text(&self.selected_source)
                         .show_ui(ui, |ui| {
                             ui.selectable_value(&mut self.selected_source, "../source_folder".to_string(), "Cartella predefinita");
@@ -130,16 +143,20 @@ impl eframe::App for MyApp {
                                 }
                             }
                         });
-
-                    ui.label("Estensione file da includere (opzionale):");
+                    ui.add_space(20.0);
+                    ui.label("File extension to include (optional):");
+                    ui.add_space(5.0);
                     ui.text_edit_singleline(&mut self.selected_extension);
-
-                    if ui.button("Conferma").clicked() {
-                        self.config.source_dir = self.selected_source.clone();
-                        self.config.file_extension = self.selected_extension.clone();
-                        self.config.save();
-                        self.show_settings_dialog = false;
-                    }
+                    ui.add_space(20.0);
+                    ui.vertical_centered(|ui| {
+                        if ui.button("Confirm").clicked() {
+                            self.config.source_dir = self.selected_source.clone();
+                            self.config.file_extension = self.selected_extension.clone();
+                            self.config.save();
+                            self.show_settings_dialog = false;
+                        }
+                    });
+                    ui.add_space(10.0);
                 });
         }
     }
