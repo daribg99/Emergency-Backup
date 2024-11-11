@@ -12,7 +12,6 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-
 #[derive(Serialize, Deserialize, Default, Clone)]
 struct AppConfig {
     source_dir: String,
@@ -84,7 +83,9 @@ impl eframe::App for MyApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         egui::CentralPanel::default().show(ctx, |ui| {
             if self.window_initialized {
-                if !self.initial_audio_played && self.start_time.elapsed() > Duration::from_millis(100) {
+                if !self.initial_audio_played
+                    && self.start_time.elapsed() > Duration::from_millis(100)
+                {
                     play_sound("src/audio/activation_command.mp3");
                     self.initial_audio_played = true;
                 }
@@ -92,11 +93,17 @@ impl eframe::App for MyApp {
             self.window_initialized = true;
 
             ui.horizontal(|ui| {
-                if ui.add(Button::new("Settings").min_size(egui::vec2(100.0, 40.0))).clicked() {
+                if ui
+                    .add(Button::new("Settings").min_size(egui::vec2(100.0, 40.0)))
+                    .clicked()
+                {
                     self.show_settings_dialog = true;
                 }
                 ui.add_space(10.0);
-                if ui.add(Button::new("Start Backup").min_size(egui::vec2(100.0, 40.0))).clicked() {
+                if ui
+                    .add(Button::new("Start Backup").min_size(egui::vec2(100.0, 40.0)))
+                    .clicked()
+                {
                     self.start_backup();
                 }
             });
@@ -113,7 +120,9 @@ impl eframe::App for MyApp {
                     if !self.awaiting_confirmation && is_circle_drawn(&self.mouse_positions) {
                         play_sound("src/audio/confirmation_command.mp3");
                         self.awaiting_confirmation = true;
-                    } else if self.awaiting_confirmation && is_horizontal_line_drawn(&self.mouse_positions) {
+                    } else if self.awaiting_confirmation
+                        && is_horizontal_line_drawn(&self.mouse_positions)
+                    {
                         self.start_backup();
                         self.awaiting_confirmation = false;
                         self.backup_started = true;
@@ -136,8 +145,14 @@ impl eframe::App for MyApp {
                     egui::ComboBox::from_label("")
                         .selected_text(&self.selected_source)
                         .show_ui(ui, |ui| {
-                            ui.selectable_value(&mut self.selected_source, "../source_folder".to_string(), "Cartella predefinita");
-                            if ui.selectable_value(&mut self.selected_source, "".to_string(), "Altra sorgente...").clicked() {
+                            if ui
+                                .selectable_value(
+                                    &mut self.selected_source,
+                                    "".to_string(),
+                                    "Select source...",
+                                )
+                                .clicked()
+                            {
                                 if let Some(path) = rfd::FileDialog::new().pick_folder() {
                                     self.selected_source = path.display().to_string();
                                 }
@@ -164,7 +179,6 @@ impl eframe::App for MyApp {
 
 impl MyApp {
     fn start_backup(&self) {
-        let source_dir = self.config.source_dir.clone();
         let file_extension = if self.config.file_extension.is_empty() {
             None
         } else {
@@ -184,19 +198,30 @@ impl MyApp {
                 if device_path.to_str().unwrap().is_empty() {
                     play_sound("src/audio/disk_not_found.mp3");
                     std::thread::sleep(Duration::from_secs(5));
-                } else {
-                    play_sound("src/audio/backup_started.mp3");
-                    if let Err(e) = perform_backup(&source_dir, file_extension.as_deref()) {
-                        println!("Errore durante il backup: {}", e);
-                    } else {
-                        play_sound("src/audio/backup_completed.mp3");
-                    }
-                    break;
+                    continue;
                 }
+
+                let config = AppConfig::load();
+                let source_dir = config.source_dir.clone();
+
+                if !Path::new(&source_dir).exists() {
+                    play_sound("src/audio/valid_folder.mp3");
+                    std::thread::sleep(Duration::from_secs(5));
+                    continue;
+                }
+
+                play_sound("src/audio/backup_started.mp3");
+
+                if let Err(e) = perform_backup(&source_dir, file_extension.as_deref()) {
+                    println!("Errore durante il backup: {}", e);
+                } else {
+                    play_sound("src/audio/backup_completed.mp3");
+                }
+                break;
             }
 
             *backup_in_progress.lock().unwrap() = false;
-            std::process::exit(0); // Chiude completamente l'applicazione al termine del backup
+            std::process::exit(0);
         });
     }
 }
