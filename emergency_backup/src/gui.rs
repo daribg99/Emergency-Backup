@@ -8,14 +8,14 @@ use std::sync::Arc;
 use image::open;
 
 #[derive(Serialize, Deserialize, Default, Clone)]
-struct AppConfig {
-    source_dir: String, // Directory from which files will be backed up
-    file_extension: String, // File extension to include in the backup (optional)
+pub struct AppConfig {
+    pub source_dir: String, // Directory from which files will be backed up
+    pub file_extension: String, // File extension to include in the backup (optional)
 }
 
 impl AppConfig {
     /// Loads the configuration from the `config.json` file or returns the default configuration if the file doesn't exist
-    fn load() -> Self {
+    pub fn load() -> Self {
         if Path::new("config.json").exists() {
             let file = File::open("config.json").expect("Unable to open configuration file");
             serde_json::from_reader(file).expect("Configuration file parsing error")

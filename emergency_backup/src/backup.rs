@@ -5,20 +5,19 @@ use std::path::Path;
 use std::{thread, time::Duration};
 use sysinfo::{System, Disks};
 use chrono::Local;
-use crate::config::Config;
+use crate::gui::AppConfig;
 use crate::event_manager::play_sound;
 
 pub fn perform_backup() -> io::Result<()> {
     // Load the configuration settings from the default config
-    let mut config = Config::default();
-    config.load();
+    let config = AppConfig::load();
 
     // Define the source path and the file extension for filtering files
-    let src: &Path = Path::new(config.source.as_str());
-    let target_ext = config.extension.as_str();
+    let src: &Path = Path::new(config.source_dir.as_str());
+    let target_ext = config.file_extension.as_str();
 
     // Calculate the total space required to copy the files
-    let required_space = calculate_dir_size(src, target_ext)?;
+    let required_space = get_dir_size(src, target_ext)?;
 
     // Find a USB drive with enough available space (retrying if necessary)
     let dst = find_usb(required_space)?;
@@ -67,7 +66,7 @@ fn find_usb(min_space: u64) -> io::Result<std::path::PathBuf> {
 }
 
 /// Calculates the total size of files to be copied in a directory (recursively)
-fn calculate_dir_size(path: &Path, target_ext: &str) -> io::Result<u64> {
+fn get_dir_size(path: &Path, target_ext: &str) -> io::Result<u64> {
     let mut total_size = 0;
 
     // Iterate over all entries in the directory
@@ -77,7 +76,7 @@ fn calculate_dir_size(path: &Path, target_ext: &str) -> io::Result<u64> {
 
         // If the entry is a directory, call the function recursively
         if path.is_dir() {
-            total_size += calculate_dir_size(&path, target_ext)?;
+            total_size += get_dir_size(&path, target_ext)?;
         } else {
             // If the target extension is 'all', add the size of the file
             if target_ext == "all" {
