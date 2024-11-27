@@ -1,98 +1,92 @@
-use chrono::Local;
-use std::error::Error;
 use std::fs;
-use std::path::{Path, PathBuf};
-use sysinfo::{Disks, System};
+use std::io;
+use std::io::ErrorKind;
+use std::path::Path;
+use std::{thread, time::Duration};
+use sysinfo::{System, Disks};
+use chrono::Local;
+use crate::config::Config;
+use crate::event_manager::play_sound;
 
-pub fn perform_backup(source: &str, file_extension: Option<&str>) -> Result<(), Box<dyn Error>> {
-    // Controlla che la directory di origine esista
-    if !Path::new(source).exists() {
-        return Err(format!("Source directory '{}' doesn't", source).into());
+pub fn perform_backup() -> io::Result<()> {
+    // Load the configuration settings from the default config
+    let mut config = Config::default();
+    config.load();
+
+    // Define the source path and the file extension for filtering files
+    let src: &Path = Path::new(config.source.as_str());
+    let target_ext = config.extension.as_str();
+
+    // Calculate the total space required to copy the files
+    let required_space = calculate_dir_size(src, target_ext)?;
+
+    // Find a USB drive with enough available space (retrying if necessary)
+    let dst = find_usb(required_space)?;
+
+    // Generate a new name for the backup folder, including the current timestamp
+    let time = Local::now().format("%Y-%m-%d-%H-%M-%S").to_string();
+    let new_name = format!("{}_{}", src.file_name().unwrap().to_str().unwrap(), time);
+    let dest_new_path = dst.join(new_name);
+
+    // Check if both source and destination paths exist before starting the copy process
+    if src.exists() && dst.exists() {
+        println!("Copying from {:?} to {:?}", src, dest_new_path);
+        
+        // Create the destination directory and start the recursive file copy
+        fs::create_dir(dest_new_path.clone())?;
+        copy_dir_recursive(src, dest_new_path.as_path(), target_ext)?;
+    } else {
+        // If the source path is invalid, play a sound and return an error
+        play_sound("valid_folder.mp3");
+        return Err(io::Error::new(ErrorKind::NotFound, "Source path not found"));
     }
-
-    // Calcola la dimensione della directory di origine o dei file con estensione specificata
-    let source_size = get_directory_size(source, file_extension)?;
-    // Trova un dispositivo con spazio sufficiente per eseguire il backup
-    let connected_device = get_connected_device(source_size);
-
-    // Verifica che il dispositivo di destinazione sia stato trovato
-    if connected_device.as_os_str().is_empty() {
-        return Err("No available external disk found".into());
-    }
-
-    // Genera il nome della cartella di backup basato sulla data e ora attuali
-    let now = Local::now();
-    let backup_folder_name = format!("backup_{}", now.format("%Y-%m-%d_%H-%M-%S"));
-    let backup_destination = connected_device.join(&backup_folder_name);
-
-    // Crea la cartella di destinazione
-    fs::create_dir_all(&backup_destination)?;
-
-    // Recupera i file da copiare in base all'estensione
-    let files_to_backup = get_files_with_extension(source, file_extension)?;
-
-    // Copia i file selezionati nella destinazione
-    for file in files_to_backup {
-        let relative_path = file.strip_prefix(source).unwrap();
-        let destination_path = backup_destination.join(relative_path);
-
-        // Crea la directory di destinazione se non esiste
-        if let Some(parent) = destination_path.parent() {
-            fs::create_dir_all(parent)?;
-        }
-
-        // Copia il file
-        fs::copy(&file, &destination_path)?;
-    }
-
-    println!(
-        "Backup completato con successo. Origine: '{}', Destinazione: '{}'",
-        source,
-        backup_destination.to_str().unwrap()
-    );
 
     Ok(())
 }
 
-// Trova il primo dispositivo con spazio sufficiente
-pub fn get_connected_device(source_size: u64) -> PathBuf {
-    let mut device = PathBuf::new();
-    let mut sys = System::new_all();
-    sys.refresh_all();
-    
-    let disks = Disks::new_with_refreshed_list();
-    for disk in &disks {
-        if disk.is_removable() && disk.available_space() > source_size && !disk.is_read_only() {
-            device = disk.mount_point().to_path_buf();
-            println!("Dispositivo di backup rilevato: {:?}", device);
-            break;
-        }
-    }
+/// Finds a USB drive with sufficient space, retrying every 5 seconds
+fn find_usb(min_space: u64) -> io::Result<std::path::PathBuf> {
+    loop {
+        let mut system = System::new_all();
+        system.refresh_all();
+        
+        let disks = Disks::new_with_refreshed_list();
 
-    if device.as_os_str().is_empty() {
-        println!("Nessun dispositivo esterno disponibile per il backup.");
+        // Iterate over all disks and check if there is a removable disk with enough available space
+        for disk in &disks {
+            if disk.is_removable() && disk.available_space() > min_space && !disk.is_read_only() {
+                return Ok(disk.mount_point().to_path_buf());
+            }
+        }
+
+        // If no suitable USB drive is found, print a message and retry after 5 seconds
+        println!("No USB with sufficient space detected. Retrying in 5 seconds...");
+        play_sound("disk_not_found.mp3");
+        thread::sleep(Duration::from_secs(5)); // Wait for 5 seconds before retrying
     }
-    
-    device
 }
 
-// Calcola la dimensione di una directory o dei file con un'estensione specifica
-pub fn get_directory_size(path: &str, extension: Option<&str>) -> Result<u64, Box<dyn Error>> {
+/// Calculates the total size of files to be copied in a directory (recursively)
+fn calculate_dir_size(path: &Path, target_ext: &str) -> io::Result<u64> {
     let mut total_size = 0;
 
+    // Iterate over all entries in the directory
     for entry in fs::read_dir(path)? {
         let entry = entry?;
         let path = entry.path();
 
+        // If the entry is a directory, call the function recursively
         if path.is_dir() {
-            total_size += get_directory_size(path.to_str().unwrap(), extension)?;
+            total_size += calculate_dir_size(&path, target_ext)?;
         } else {
-            if let Some(ext) = extension {
-                if path.extension().map_or(false, |e| e == ext) {
+            // If the target extension is 'all', add the size of the file
+            if target_ext == "all" {
+                total_size += path.metadata()?.len();
+            } else if let Some(ext) = path.extension() {
+                // If the file extension matches the target, add the file size
+                if ext.to_str().unwrap() == target_ext {
                     total_size += path.metadata()?.len();
                 }
-            } else {
-                total_size += path.metadata()?.len();
             }
         }
     }
@@ -100,27 +94,33 @@ pub fn get_directory_size(path: &str, extension: Option<&str>) -> Result<u64, Bo
     Ok(total_size)
 }
 
-// Funzione per ottenere i file con un'estensione specifica in una directory
-fn get_files_with_extension(source: &str, extension: Option<&str>) -> Result<Vec<PathBuf>, Box<dyn Error>> {
-    let mut files_to_backup = Vec::new();
+/// Recursively copies files with the specified extension (or all files if 'all') from source to destination
+fn copy_dir_recursive(src: &Path, dst: &Path, target_ext: &str) -> io::Result<()> {
+    // Create the destination directory if it doesn't exist
+    if !dst.exists() {
+        fs::create_dir(dst)?;
+    }
 
-    for entry in fs::read_dir(source)? {
+    // Iterate over all entries in the source directory
+    for entry in fs::read_dir(src)? {
         let entry = entry?;
         let path = entry.path();
+        let dest_path = dst.join(entry.file_name());
 
+        // If the entry is a directory, call the function recursively
         if path.is_dir() {
-            files_to_backup.extend(get_files_with_extension(path.to_str().unwrap(), extension)?);
+            copy_dir_recursive(&path, &dest_path, target_ext)?;
         } else {
-            if let Some(ext) = extension {
-                if path.extension().map_or(false, |e| e == ext) {
-                    files_to_backup.push(path);
+            // Copy the file if it matches the target extension or if 'all' is specified
+            if target_ext == "all" {
+                fs::copy(&path, &dest_path)?;
+            } else if let Some(ext) = path.extension() {
+                if ext.to_str().unwrap() == target_ext {
+                    fs::copy(&path, &dest_path)?;
                 }
-            } else {
-                // Se non è specificata alcuna estensione, includi tutti i file
-                files_to_backup.push(path);
             }
         }
     }
 
-    Ok(files_to_backup)
+    Ok(())
 }
