@@ -1,11 +1,10 @@
 // Enum representing different states of the tracker
 #[derive(Debug)]
 pub enum Status {
-    InsidePreviousArea,
     InsideCurrentArea,
     InsideNextArea,
-    RectangleShapeCompleted,
-    DashShapeCompleted,
+    ActivationShapeCompleted,
+    ConfirmationShapeCompleted,
     OutsideBoundaries,
 }
 
@@ -29,7 +28,7 @@ impl Area {
         Area { top_left: start, bottom_right: end }
     }
 
-    // Checks if a point is inside the rectangle
+    // Checks if a point is inside the area
     pub fn contains(&self, point: &Coordinate) -> bool {
         point.x >= self.top_left.x && point.x <= self.bottom_right.x &&
         point.y >= self.top_left.y && point.y <= self.bottom_right.y
@@ -63,16 +62,15 @@ impl Tracker {
 
         if current_area.contains(&point) {
             Status::InsideCurrentArea
-        } else if self.position > 0 && self.path[self.position - 1].contains(&point) {
-            Status::InsidePreviousArea
-        } else if self.position + 1 < self.path.len() && self.path[self.position + 1].contains(&point) {
+        } else if self.position < self.path.len() - 1 && self.path[self.position + 1].contains(&point) {
             self.position += 1;
-            if self.position != self.path.len() - 1 {
-                Status::InsideNextArea
-            } else {
+            if self.position == self.path.len() - 1 {
                 self.handle_shape_completion()
+            } else {
+                Status::InsideNextArea
             }
         } else {
+            self.position = 0;
             Status::OutsideBoundaries
         }
     }
@@ -83,12 +81,12 @@ impl Tracker {
             self.shape = 1;
             self.position = 0;
             self.path = generate_path(self.screen_width, self.screen_height, 1);
-            Status::RectangleShapeCompleted
+            Status::ActivationShapeCompleted
         } else {
             self.shape = 0;
             self.position = 0;
             self.path = generate_path(self.screen_width, self.screen_height, 0);
-            Status::DashShapeCompleted
+            Status::ConfirmationShapeCompleted
         }
     }
 }
@@ -98,128 +96,81 @@ fn generate_path(w: i32, h: i32, shape: u8) -> Vec<Area> {
     let mut path: Vec<Area> = Vec::<Area>::new();
 
     let min_cells = 8;
-    let size = (i32::min(h, w) + min_cells - 1) / min_cells;
-    let limit = size * 2 / 3;
+    let cell_size = h / min_cells;
+    let extra_cells = (w - h) / cell_size;
+    let mut i = 0;
 
     if shape == 0 {
-        // Generates a Area path
 
-        // Oxy in top left corner
         // vertical, left line
-        let mut i = 0;
-        while i < h {
-            if h < i + size || h - (i + size) < limit {
-                path.push(Area {
-                    top_left: Coordinate { x: -100, y: i },
-                    bottom_right: Coordinate { x: size-1, y: h + 100 },
-                });
-                i = h;
-            } else {
-                path.push(Area {
-                    top_left: Coordinate { x: -100, y: i },
-                    bottom_right: Coordinate {
-                        x: size-1,
-                        y: i32::min(h + 100, i + size - 1),
-                    },
-                });
-                i += size;
-            }
+        while i < min_cells - 1 {
+            path.push(Area {
+                top_left: Coordinate { x: 0, y: i * cell_size },
+                bottom_right: Coordinate { x: cell_size, y: (i + 1) * cell_size },
+            });
+            i += 1;
         }
-
-        // horizontal, bottom line
-        i = size;
-        while i < w {
-            if w < i + size || w - (i + size) < limit {
-                path.push(Area {
-                    top_left: Coordinate { x: i, y: h - size },
-                    bottom_right: Coordinate { x: w + 100, y: h + 100 },
-                });
-                i = w;
-            } else {
-                path.push(Area {
-                    top_left: Coordinate { x: i, y: h - size },
-                    bottom_right: Coordinate {
-                        x: i32::min(w + 100, i + size - 1),
-                        y: h + 100,
-                    },
-                });
-                i += size;
-            }
-        }
-
-        // vertical, right line
-        let mut i = h - size - 1;
-        while i > 0 {
-            if i < size || i - size < limit {
-                path.push(Area {
-                    top_left: Coordinate { x: w - size, y: -100 },
-                    bottom_right: Coordinate { x: w + 100, y: i },
-                });
-                i = 0;
-            } else {
-                path.push(Area {
-                    top_left: Coordinate {
-                        x: w - size,
-                        y: if i >= size - 1 { i - size + 1 } else { -100 },
-                    },
-                    bottom_right: Coordinate { x: w + 100, y: i },
-                });
-                i -= size;
-            }
-        }
-
-        // horizontal, top line
-        i = w - size - 1;
-        while i > 0 {
-            if i < size || i - size < limit {
-                path.push(Area {
-                    top_left: Coordinate { x: -100, y: -100 },
-                    bottom_right: Coordinate { x: i, y: size - 1 },
-                });
-                i = 0;
-            } else {
-                path.push(Area {
-                    top_left: Coordinate {
-                        x: if i >= size - 1 { i - size + 1 } else { -100 },
-                        y: -100,
-                    },
-                    bottom_right: Coordinate { x: i, y: size - 1 },
-                });
-                i -= size;
-            }
-        }
-
-    } else {
-        // Generates a dash shape path
-
-        // first rect
         path.push(Area {
-            top_left: Coordinate { x: -100, y: -100 },
-            bottom_right: Coordinate { x: size - 1, y: h + 100 },
+            top_left: Coordinate { x: 0, y: i * cell_size },
+            bottom_right: Coordinate { x: cell_size, y: h },
         });
 
         // horizontal, bottom line
-        let mut i = size;
-        while i < w {
-            if w < i + size || w - (i + size) < limit {
-                path.push(Area {
-                    top_left: Coordinate { x: i, y: -100 },
-                    bottom_right: Coordinate { x: w + 100, y: h + 100 },
-                });
-                i = w;
-            } else {
-                path.push(Area {
-                    top_left: Coordinate { x: i, y: -100 },
-                    bottom_right: Coordinate {
-                        x: i32::min(w + 100, i + size - 1),
-                        y: h + 100,
-                    },
-                });
-                i += size;
-            }
+        i = 1;
+        while i < min_cells + extra_cells - 1 {
+            path.push(Area {
+                top_left: Coordinate { x: i * cell_size, y: h - cell_size },
+                bottom_right: Coordinate { x: (i + 1) * cell_size, y: h },
+            });
+            i += 1;
         }
+        path.push(Area {
+            top_left: Coordinate { x: i * cell_size, y: h - cell_size },
+            bottom_right: Coordinate { x: w, y: h },
+        });
+
+        // vertical, right line
+        i = 1;
+        while i < min_cells - 1 {
+            path.push(Area {
+                top_left: Coordinate { x: w - cell_size, y: h - (i + 1) * cell_size },
+                bottom_right: Coordinate { x: w, y: h - i * cell_size },
+            });
+            i += 1;
+        }
+        path.push(Area {
+            top_left: Coordinate { x: w - cell_size, y: 0 },
+            bottom_right: Coordinate { x: w, y: h - i * cell_size },
+        });
+
+        // horizontal, top line
+        i = 1;
+        while i < min_cells + extra_cells - 2 {
+            path.push(Area {
+                top_left: Coordinate { x: w - (i + 1) * cell_size, y: 0 },
+                bottom_right: Coordinate { x: w - i * cell_size, y: cell_size },
+            });
+            i += 1;
+        }
+        path.push(Area {
+            top_left: Coordinate { x: cell_size, y: 0 },
+            bottom_right: Coordinate { x: w - i * cell_size, y: cell_size },
+        });
+
+    } else {
+        // Generates a horizontal line shape path
+        while i < min_cells + extra_cells - 1 {
+            path.push(Area {
+                top_left: Coordinate { x: i * cell_size, y: h / 2 - 2 * cell_size },
+                bottom_right: Coordinate { x: (i + 1) * cell_size, y: h / 2 + 2 * cell_size },
+            });
+            i += 1;
+        }
+        path.push(Area {
+            top_left: Coordinate { x: i * cell_size, y: h / 2 - 2 * cell_size },
+            bottom_right: Coordinate { x: w, y: h / 2 + 2 * cell_size },
+        });
     }
-
     path
-}
 
+}

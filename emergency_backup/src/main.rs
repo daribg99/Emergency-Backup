@@ -18,7 +18,7 @@ fn main() {
 
     println!("Starting event manager");
 
-    // Keep the main thread alive until the user closes the GUI
+    // Keep the main thread alive until the event manager thread is done
     events.join().unwrap();
     
 }

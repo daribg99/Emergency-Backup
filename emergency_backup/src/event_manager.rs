@@ -1,6 +1,5 @@
 use rdev::{listen, Event, EventType};
 use std::sync::{Arc, Mutex};
-use std::thread;
 use std::fs::File;
 use std::io::BufReader;
 use rodio::{Decoder, OutputStream, Sink};
@@ -21,10 +20,10 @@ pub fn play_sound(sound: &str) {
     sink.sleep_until_end();
 }
 
-// A struct to manage the detection state (if the rectangle is detected)
+// A struct to manage if the activation shape is detected
 #[derive(Default)]
 struct DetectionState {
-    rectangle_detected: bool, // Flag to track if the rectangle shape has been detected
+    activation_detected: bool, // Flag to track if the activation shape has been detected
 }
 
 pub fn manage_events() {
@@ -60,14 +59,14 @@ pub fn manage_events() {
             // Lock the tracker and update it with the new point, then release the lock
             let mut tracker = tracker_clone.lock().unwrap();
             let status = tracker.update(point);
-            drop(tracker); // Release the lock as soon as possible
+            drop(tracker);
 
             // Handle different statuses resulting from the tracker update
             match status {
-                // If the rectangle shape is completed, handle the detection
-                Status::RectangleShapeCompleted => handle_rectangle(&detection_state_clone),
-                // If the dash shape is completed, handle the confirmation
-                Status::DashShapeCompleted => handle_dash(&detection_state_clone),
+                // If the activation shape is completed, handle the detection
+                Status::ActivationShapeCompleted => handle_activation(&detection_state_clone),
+                // If the confirmation shape is completed, handle the confirmation
+                Status::ConfirmationShapeCompleted => handle_confirmation(&detection_state_clone),
                 // No action for other statuses
                 _ => {}
             }
@@ -80,39 +79,35 @@ pub fn manage_events() {
     }
 }
 
-// Function to handle rectangle detection
-fn handle_rectangle(detection_state: &Arc<Mutex<DetectionState>>) {
+// Function to handle activation shape detection
+fn handle_activation(detection_state: &Arc<Mutex<DetectionState>>) {
     // Lock the detection state to check and update it
     let mut state = detection_state.lock().unwrap();
-    // If the rectangle is not yet detected, process the command
-    if !state.rectangle_detected {
+    // If the activation shape is not yet detected, process the command
+    if !state.activation_detected {
         println!("Activation command detected. Playing backup draw sound...");
         play_sound("confirmation_command.mp3"); // Play a sound indicating the activation
-        state.rectangle_detected = true; // Mark the rectangle as detected
+        state.activation_detected = true; // Mark the activation shape as detected
     }
 }
 
-// Function to handle the confirmation dash and start the backup process
-fn handle_dash(detection_state: &Arc<Mutex<DetectionState>>) {
-    // Lock the detection state to check if the rectangle was detected
-    let state = detection_state.lock().unwrap();
-    // If the rectangle was detected, proceed with the backup process
-    if state.rectangle_detected {
+// Function to handle the confirmation shape detection and start the backup process
+fn handle_confirmation(detection_state: &Arc<Mutex<DetectionState>>) {
+    let mut state = detection_state.lock().unwrap();
+    if state.activation_detected {
         println!("Confirmation command detected. Starting backup...");
-        // Spawn a new thread to perform the backup
-        thread::spawn(|| {
-            play_sound("backup_started.mp3"); // Play sound indicating the backup is starting
-            match perform_backup() {
-                // If backup succeeds, play the success sound
-                Ok(_) => {
-                    println!("Backup done.");
-                    play_sound("backup_completed.mp3");
-                }
-                // If backup fails, print an error message
-                Err(e) => {
-                    eprintln!("Backup failed: {:?}", e);
-                }
+        play_sound("backup_started.mp3"); // Play sound indicating the backup is starting
+        match perform_backup() {
+            // If backup succeeds, play the success sound
+            Ok(_) => {
+                println!("Backup done.");
+                play_sound("backup_completed.mp3");
             }
-        });
+            // If backup fails, print an error message
+            Err(e) => {
+                eprintln!("Backup failed: {:?}", e);
+            }
+        }
+        state.activation_detected = false; // Reset the detection state after backup
     }
 }

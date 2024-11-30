@@ -58,10 +58,10 @@ fn find_usb(min_space: u64) -> io::Result<std::path::PathBuf> {
             }
         }
 
-        // If no suitable USB drive is found, print a message and retry after 5 seconds
-        println!("No USB with sufficient space detected. Retrying in 5 seconds...");
+        // If no suitable USB drive is found, print a message and retry after 10 seconds
+        println!("No USB with sufficient space detected. Retrying in 10 seconds...");
         play_sound("disk_not_found.mp3");
-        thread::sleep(Duration::from_secs(5)); // Wait for 5 seconds before retrying
+        thread::sleep(Duration::from_secs(10)); // Wait for 10 seconds before retrying
     }
 }
 
