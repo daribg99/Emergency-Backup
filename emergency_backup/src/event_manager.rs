@@ -11,8 +11,14 @@ pub fn play_sound(sound: &str) {
     let (_stream, stream_handle) = OutputStream::try_default().unwrap();
     // Create a new Sink (a wrapper that controls playback of an audio source)
     let sink = Sink::try_new(&stream_handle).unwrap();
-    let path = "src/audio/";
-    let sound = format!("{}{}", path, sound);
+
+    let exe_path = std::env::current_exe().unwrap();
+    let exe_dir = exe_path.parent().unwrap();
+
+    let sound = exe_dir.join(format!("audio/{}",sound));
+
+    //let path = "src/audio/";
+    //let sound = format!("{}{}", path, sound);
     let file = BufReader::new(File::open(sound).unwrap());
     // Decode the audio file into a format that can be played
     let source = Decoder::new(file).unwrap();

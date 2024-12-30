@@ -14,7 +14,10 @@ pub fn perform_backup() -> io::Result<()> {
 
     // Define the source path and the file extension for filtering files
     let src: &Path = Path::new(config.source_dir.as_str());
-    let target_ext = config.file_extension.as_str();
+    let mut target_ext = config.file_extension.as_str();
+    if target_ext.is_empty() {
+       target_ext = "all";
+    }
 
     // Calculate the total space required to copy the files
     let required_space = get_dir_size(src, target_ext)?;
