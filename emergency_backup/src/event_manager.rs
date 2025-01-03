@@ -15,7 +15,7 @@ pub fn play_sound(sound: &str) {
     let exe_path = std::env::current_exe().unwrap();
     let exe_dir = exe_path.parent().unwrap();
 
-    let sound = exe_dir.join(format!("audio/{}",sound));
+    let sound = exe_dir.join("audio").join(sound);
 
     //let path = "src/audio/";
     //let sound = format!("{}{}", path, sound);
@@ -61,7 +61,7 @@ pub fn manage_events() {
                 x: x.trunc() as i32,
                 y: y.trunc() as i32,
             };
-
+            
             // Lock the tracker and update it with the new point, then release the lock
             let mut tracker = tracker_clone.lock().unwrap();
             let status = tracker.update(point);

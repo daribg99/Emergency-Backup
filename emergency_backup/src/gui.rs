@@ -86,7 +86,7 @@ impl eframe::App for MyApp {
                         self.config.source_dir = self.selected_source.clone();
                         self.config.file_extension = self.selected_extension.clone();
                         self.config.save();
-                        ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+                        ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
                         ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                         println!("Configuration saved"); // Print confirmation to console
                     }
@@ -122,6 +122,7 @@ pub fn start_gui() {
             }))
             .with_resizable(false) // Disable resizing
             .with_maximize_button(false) // Disable maximize button
+            .with_close_button(false) // Disable close button
             .with_max_inner_size(egui::Vec2::new(500.0, 300.0)), // Set maximum window size
         ..Default::default()
     };

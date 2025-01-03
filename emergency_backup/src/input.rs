@@ -59,7 +59,7 @@ impl Tracker {
     // Updates the tracker based on mouse position
     pub fn update(&mut self, point: Coordinate) -> Status {
         let current_area = &self.path[self.position];
-
+        
         if current_area.contains(&point) {
             Status::InsideCurrentArea
         } else if self.position < self.path.len() - 1 && self.path[self.position + 1].contains(&point) {
@@ -105,14 +105,14 @@ fn generate_path(w: i32, h: i32, shape: u8) -> Vec<Area> {
         // vertical, left line
         while i < min_cells - 1 {
             path.push(Area {
-                top_left: Coordinate { x: 0, y: i * cell_size },
+                top_left: Coordinate { x: -100, y: i * cell_size },
                 bottom_right: Coordinate { x: cell_size, y: (i + 1) * cell_size },
             });
             i += 1;
         }
         path.push(Area {
-            top_left: Coordinate { x: 0, y: i * cell_size },
-            bottom_right: Coordinate { x: cell_size, y: h },
+            top_left: Coordinate { x: -100, y: i * cell_size },
+            bottom_right: Coordinate { x: cell_size, y: h + 100},
         });
 
         // horizontal, bottom line
@@ -120,13 +120,13 @@ fn generate_path(w: i32, h: i32, shape: u8) -> Vec<Area> {
         while i < min_cells + extra_cells - 1 {
             path.push(Area {
                 top_left: Coordinate { x: i * cell_size, y: h - cell_size },
-                bottom_right: Coordinate { x: (i + 1) * cell_size, y: h },
+                bottom_right: Coordinate { x: (i + 1) * cell_size, y: h + 100 },
             });
             i += 1;
         }
         path.push(Area {
             top_left: Coordinate { x: i * cell_size, y: h - cell_size },
-            bottom_right: Coordinate { x: w, y: h },
+            bottom_right: Coordinate { x: w + 100, y: h + 100 },
         });
 
         // vertical, right line
@@ -134,26 +134,26 @@ fn generate_path(w: i32, h: i32, shape: u8) -> Vec<Area> {
         while i < min_cells - 1 {
             path.push(Area {
                 top_left: Coordinate { x: w - cell_size, y: h - (i + 1) * cell_size },
-                bottom_right: Coordinate { x: w, y: h - i * cell_size },
+                bottom_right: Coordinate { x: w + 100, y: h - i * cell_size },
             });
             i += 1;
         }
         path.push(Area {
-            top_left: Coordinate { x: w - cell_size, y: 0 },
-            bottom_right: Coordinate { x: w, y: h - i * cell_size },
+            top_left: Coordinate { x: w - cell_size, y: -100 },
+            bottom_right: Coordinate { x: w + 100, y: h - i * cell_size },
         });
 
         // horizontal, top line
         i = 1;
         while i < min_cells + extra_cells - 2 {
             path.push(Area {
-                top_left: Coordinate { x: w - (i + 1) * cell_size, y: 0 },
+                top_left: Coordinate { x: w - (i + 1) * cell_size, y: -100 },
                 bottom_right: Coordinate { x: w - i * cell_size, y: cell_size },
             });
             i += 1;
         }
         path.push(Area {
-            top_left: Coordinate { x: cell_size, y: 0 },
+            top_left: Coordinate { x: cell_size, y: -100 },
             bottom_right: Coordinate { x: w - i * cell_size, y: cell_size },
         });
 
