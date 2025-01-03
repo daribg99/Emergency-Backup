@@ -6,25 +6,25 @@ use rodio::{Decoder, OutputStream, Sink};
 use crate::input::{Tracker, Coordinate, Status};
 use crate::backup::perform_backup;
 
-pub fn play_sound(sound: &str) {
+pub fn play_sound(sound: &str) {    
     // Try to get the default output stream (the device's sound system)
     let (_stream, stream_handle) = OutputStream::try_default().unwrap();
-    // Create a new Sink (a wrapper that controls playback of an audio source)
+     // Create a new Sink (a wrapper that controls playback of an audio source)
     let sink = Sink::try_new(&stream_handle).unwrap();
 
-    let exe_path = std::env::current_exe().unwrap();
-    let exe_dir = exe_path.parent().unwrap();
+    let sound_path = if cfg!(debug_assertions) {
+        std::path::Path::new("src/audio").join(sound)
+    } else {
+        let exe_path = std::env::current_exe().unwrap();
+        exe_path.parent().unwrap().join("audio").join(sound)
+    };
 
-    let sound = exe_dir.join("audio").join(sound);
-
-    //let path = "src/audio/";
-    //let sound = format!("{}{}", path, sound);
-    let file = BufReader::new(File::open(sound).unwrap());
-    // Decode the audio file into a format that can be played
-    let source = Decoder::new(file).unwrap();
+    let file = BufReader::new(File::open(&sound_path).expect("Audio file not found"));
+    let source = Decoder::new(file).expect("Failed to decode audio");
     sink.append(source);
     sink.sleep_until_end();
 }
+
 
 // A struct to manage if the activation shape is detected
 #[derive(Default)]

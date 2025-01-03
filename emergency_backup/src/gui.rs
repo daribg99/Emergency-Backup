@@ -102,9 +102,13 @@ impl eframe::App for MyApp {
 // Function to start the GUI in a separate thread
 pub fn start_gui() {
     // Load the backup icon image
-    let exe_path = std::env::current_exe().unwrap();
-    let exe_dir = exe_path.parent().unwrap();
-    let img_path = exe_dir.join("images/backup_icon.png");
+    let img_path = if cfg!(debug_assertions) {
+        std::path::Path::new("src/images/backup_icon.png").to_path_buf()
+    } else {
+        let exe_path = std::env::current_exe().unwrap();
+        exe_path.parent().unwrap().join("images/backup_icon.png")
+    };
+
     let img = open(img_path).expect("Unable to load image");
     let icon_data = img.to_rgba8().into_raw();
 
