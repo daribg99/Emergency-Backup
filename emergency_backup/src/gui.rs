@@ -2,14 +2,14 @@ use eframe::egui::{self, Button};
 use egui::viewport::ViewportBuilder;
 use serde::{Deserialize, Serialize};
 
+use image::open;
 use std::fs::File;
 use std::path::Path;
 use std::sync::Arc;
-use image::open;
 
 #[derive(Serialize, Deserialize, Default, Clone)]
 pub struct AppConfig {
-    pub source_dir: String, // Directory from which files will be backed up
+    pub source_dir: String,     // Directory from which files will be backed up
     pub file_extension: String, // File extension to include in the backup (optional)
 }
 
@@ -58,16 +58,20 @@ impl eframe::App for MyApp {
                 ui.add_space(30.0); // Add some space for better layout
                 ui.heading("Select backup source:"); // Heading for source selection
                 ui.add_space(10.0);
-                
+
                 // Button to pick the source folder
                 if ui
-                        .add(Button::new(&self.selected_source).min_size(egui::vec2(40.0, 30.0)).truncate())
-                        .clicked()
-                    {
-                        if let Some(path) = rfd::FileDialog::new().pick_folder() {
-                            self.selected_source = path.display().to_string(); // Update selected source path
-                        }
+                    .add(
+                        Button::new(&self.selected_source)
+                            .min_size(egui::vec2(40.0, 30.0))
+                            .truncate(),
+                    )
+                    .clicked()
+                {
+                    if let Some(path) = rfd::FileDialog::new().pick_folder() {
+                        self.selected_source = path.display().to_string(); // Update selected source path
                     }
+                }
 
                 ui.add_space(30.0);
                 ui.heading("File extension to include (optional):"); // Heading for file extension input
@@ -79,17 +83,17 @@ impl eframe::App for MyApp {
 
                 // Confirm button to save the configuration
                 if ui
-                        .add(Button::new("Confirm").min_size(egui::vec2(80.0, 40.0)))
-                        .clicked()
-                    {
-                        // Save the selected configuration
-                        self.config.source_dir = self.selected_source.clone();
-                        self.config.file_extension = self.selected_extension.clone();
-                        self.config.save();
-                        ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
-                        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-                        println!("Configuration saved"); // Print confirmation to console
-                    }
+                    .add(Button::new("Confirm").min_size(egui::vec2(80.0, 40.0)))
+                    .clicked()
+                {
+                    // Save the selected configuration
+                    self.config.source_dir = self.selected_source.clone();
+                    self.config.file_extension = self.selected_extension.clone();
+                    self.config.save();
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                    println!("Configuration saved"); // Print confirmation to console
+                }
             });
         });
     }
@@ -97,18 +101,11 @@ impl eframe::App for MyApp {
 
 // Function to start the GUI in a separate thread
 pub fn start_gui() {
-    // Load the backup icon image 
+    // Load the backup icon image
     let exe_path = std::env::current_exe().unwrap();
-    println!("Exe path: {:?}", exe_path);
     let exe_dir = exe_path.parent().unwrap();
-
-    println!("Exe dir: {:?}", exe_dir);
-    let img_path = exe_dir.join("src/images/backup_icon.png");
-    println!("Image path: {:?}", img_path);
-
-
-
-    let img = open("src/images/backup_icon.png").expect("Unable to load image");
+    let img_path = exe_dir.join("images/backup_icon.png");
+    let img = open(img_path).expect("Unable to load image");
     let icon_data = img.to_rgba8().into_raw();
 
     // Configure the window options
@@ -126,11 +123,12 @@ pub fn start_gui() {
             .with_max_inner_size(egui::Vec2::new(500.0, 300.0)), // Set maximum window size
         ..Default::default()
     };
-    
+
     // Start the native application
     eframe::run_native(
-        "Backup Tool", // Application name
-        options, // Window options
+        "Backup Tool",                              // Application name
+        options,                                    // Window options
         Box::new(|_cc| Ok(Box::new(MyApp::new()))), // Initialize the app
-    ).expect("Error starting the application"); // Handle errors
+    )
+    .expect("Error starting the application"); // Handle errors
 }
