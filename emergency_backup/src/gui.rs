@@ -9,12 +9,11 @@ use std::sync::Arc;
 
 #[derive(Serialize, Deserialize, Default, Clone)]
 pub struct AppConfig {
-    pub source_dir: String,     // Directory from which files will be backed up
-    pub file_extension: String, // File extension to include in the backup (optional)
+    pub source_dir: String,     
+    pub file_extension: String, 
 }
 
 impl AppConfig {
-    /// Loads the configuration from the `config.json` file or returns the default configuration if the file doesn't exist
     pub fn load() -> Self {
         if Path::new("config.json").exists() {
             let file = File::open("config.json").expect("Unable to open configuration file");
@@ -49,14 +48,13 @@ impl MyApp {
     }
 }
 
-// Implementing `eframe::App` to handle the interface and events
 impl eframe::App for MyApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        // Create the central panel of the app UI
+
         egui::CentralPanel::default().show(ctx, |ui| {
             ui.vertical_centered(|ui| {
-                ui.add_space(30.0); // Add some space for better layout
-                ui.heading("Select backup source:"); // Heading for source selection
+                ui.add_space(30.0); 
+                ui.heading("Select backup source:"); 
                 ui.add_space(10.0);
 
                 // Button to pick the source folder
@@ -92,18 +90,15 @@ impl eframe::App for MyApp {
                     self.config.save();
                     ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
                     ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-                    println!("Configuration saved"); // Print confirmation to console
                 }
             });
         });
     }
 }
 
-// Function to start the GUI in a separate thread
 pub fn start_gui() {
-    // Load the backup icon image
     let img_path = if cfg!(debug_assertions) {
-        std::path::Path::new("src/images/backup_icon.png").to_path_buf()
+        std::path::Path::new("src/images/backup_icon.png").to_path_buf()     // Load the backup icon image
     } else {
         let exe_path = std::env::current_exe().unwrap();
         exe_path.parent().unwrap().join("images/backup_icon.png")
@@ -115,24 +110,24 @@ pub fn start_gui() {
     // Configure the window options
     let options = eframe::NativeOptions {
         viewport: ViewportBuilder::default()
-            .with_title("Backup Tool") // Set the window title
+            .with_title("Backup Tool") 
             .with_icon(Arc::new(egui::IconData {
-                rgba: icon_data, // Set the window icon
+                rgba: icon_data, 
                 width: img.width() as u32,
                 height: img.height() as u32,
             }))
-            .with_resizable(false) // Disable resizing
-            .with_maximize_button(false) // Disable maximize button
+            .with_resizable(false) 
+            .with_maximize_button(false) 
             .with_close_button(false) // Disable close button
-            .with_max_inner_size(egui::Vec2::new(500.0, 300.0)), // Set maximum window size
+            .with_max_inner_size(egui::Vec2::new(500.0, 300.0)), 
         ..Default::default()
     };
 
     // Start the native application
     eframe::run_native(
-        "Backup Tool",                              // Application name
-        options,                                    // Window options
+        "Backup Tool",                              
+        options,                                    
         Box::new(|_cc| Ok(Box::new(MyApp::new()))), // Initialize the app
     )
-    .expect("Error starting the application"); // Handle errors
+    .expect("Error starting the application");
 }

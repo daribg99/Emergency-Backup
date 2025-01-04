@@ -1,4 +1,3 @@
-// Enum representing different states of the tracker
 #[derive(Debug)]
 pub enum Status {
     InsideCurrentArea,
@@ -8,14 +7,12 @@ pub enum Status {
     OutsideBoundaries,
 }
 
-// Coordinates structure
 #[derive(Copy, Clone, Debug)]
 pub struct Coordinate {
     pub x: i32,
     pub y: i32,
 }
 
-// Area area structure
 #[derive(Copy, Clone, Debug)]
 pub struct Area {
     pub top_left: Coordinate,
@@ -23,19 +20,16 @@ pub struct Area {
 }
 
 impl Area {
-    // Creates a new Area from two points
     pub fn new(start: Coordinate, end: Coordinate) -> Self {
         Area { top_left: start, bottom_right: end }
     }
 
-    // Checks if a point is inside the area
     pub fn contains(&self, point: &Coordinate) -> bool {
         point.x >= self.top_left.x && point.x <= self.bottom_right.x &&
         point.y >= self.top_left.y && point.y <= self.bottom_right.y
     }
 }
 
-// Tracker for tracking mouse movement and paths
 pub struct Tracker {
     shape: u8,
     screen_width: i32,
@@ -45,7 +39,6 @@ pub struct Tracker {
 }
 
 impl Tracker {
-    // Creates a new Tracker
     pub fn new(width: i32, height: i32) -> Self {
         Tracker {
             shape: 0,

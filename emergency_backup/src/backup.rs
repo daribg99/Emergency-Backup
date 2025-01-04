@@ -25,16 +25,12 @@ pub fn perform_backup() -> io::Result<()> {
     // Find a USB drive with enough available space (retrying if necessary)
     let dst = find_usb(required_space)?;
 
-    // Generate a new name for the backup folder, including the current timestamp
     let time = Local::now().format("%Y-%m-%d-%H-%M-%S").to_string();
     let new_name = format!("{}_{}", src.file_name().unwrap().to_str().unwrap(), time);
     let dest_new_path = dst.join(new_name);
 
-    // Check if both source and destination paths exist before starting the copy process
+    // Check if both source and destination paths exist 
     if src.exists() && dst.exists() {
-        println!("Copying from {:?} to {:?}", src, dest_new_path);
-        
-        // Create the destination directory and start the recursive file copy
         fs::create_dir(dest_new_path.clone())?;
         copy_dir_recursive(src, dest_new_path.as_path(), target_ext)?;
     } else {
@@ -46,7 +42,6 @@ pub fn perform_backup() -> io::Result<()> {
     Ok(())
 }
 
-/// Finds a USB drive with sufficient space, retrying every 5 seconds
 fn find_usb(min_space: u64) -> io::Result<std::path::PathBuf> {
     loop {
         let mut system = System::new_all();
@@ -61,8 +56,7 @@ fn find_usb(min_space: u64) -> io::Result<std::path::PathBuf> {
             }
         }
 
-        // If no suitable USB drive is found, print a message and retry after 10 seconds
-        println!("No USB with sufficient space detected. Retrying in 10 seconds...");
+        // If no suitable USB drive is found
         play_sound("disk_not_found.mp3");
         thread::sleep(Duration::from_secs(10)); // Wait for 10 seconds before retrying
     }
@@ -77,15 +71,12 @@ fn get_dir_size(path: &Path, target_ext: &str) -> io::Result<u64> {
         let entry = entry?;
         let path = entry.path();
 
-        // If the entry is a directory, call the function recursively
         if path.is_dir() {
             total_size += get_dir_size(&path, target_ext)?;
         } else {
-            // If the target extension is 'all', add the size of the file
             if target_ext == "all" {
                 total_size += path.metadata()?.len();
             } else if let Some(ext) = path.extension() {
-                // If the file extension matches the target, add the file size
                 if ext.to_str().unwrap() == target_ext {
                     total_size += path.metadata()?.len();
                 }
@@ -96,9 +87,7 @@ fn get_dir_size(path: &Path, target_ext: &str) -> io::Result<u64> {
     Ok(total_size)
 }
 
-/// Recursively copies files with the specified extension (or all files if 'all') from source to destination
 fn copy_dir_recursive(src: &Path, dst: &Path, target_ext: &str) -> io::Result<()> {
-    // Create the destination directory if it doesn't exist
     if !dst.exists() {
         fs::create_dir(dst)?;
     }
@@ -109,11 +98,9 @@ fn copy_dir_recursive(src: &Path, dst: &Path, target_ext: &str) -> io::Result<()
         let path = entry.path();
         let dest_path = dst.join(entry.file_name());
 
-        // If the entry is a directory, call the function recursively
         if path.is_dir() {
             copy_dir_recursive(&path, &dest_path, target_ext)?;
         } else {
-            // Copy the file if it matches the target extension or if 'all' is specified
             if target_ext == "all" {
                 fs::copy(&path, &dest_path)?;
             } else if let Some(ext) = path.extension() {
