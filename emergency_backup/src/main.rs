@@ -1,7 +1,8 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 use std::thread;
 use emergency_backup::event_manager;
 use emergency_backup::gui;
-
 fn main() {
     gui::start_gui();
 
