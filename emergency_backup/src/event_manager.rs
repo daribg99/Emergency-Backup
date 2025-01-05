@@ -76,6 +76,7 @@ fn handle_activation(detection_state: &Arc<Mutex<DetectionState>>) {
     let mut state = detection_state.lock().unwrap();
     // If the activation shape is not yet detected, process the command
     if !state.activation_detected {
+        println!("Activation command detected. Please, draw a horizontal line to start the backup.");
         play_sound("confirmation_command.mp3"); 
         state.activation_detected = true; 
     }
@@ -85,12 +86,15 @@ fn handle_activation(detection_state: &Arc<Mutex<DetectionState>>) {
 fn handle_confirmation(detection_state: &Arc<Mutex<DetectionState>>) {
     let mut state = detection_state.lock().unwrap();
     if state.activation_detected {
+        println!("Backup started...");
         play_sound("backup_started.mp3"); 
         match perform_backup() {
             Ok(_) => {
+                println!("Backup completed.");
                 play_sound("backup_completed.mp3");
             }
             Err(_e) => {
+                println!("Backup failed.");
                 play_sound("backup_failed.mp3");
             }
         }

@@ -30,11 +30,12 @@ pub fn perform_backup() -> io::Result<()> {
     let dest_new_path = dst.join(new_name);
 
     // Check if both source and destination paths exist 
-    if src.exists() && dst.exists() {
+    if src.exists() && dst.exists() && !config.source_dir.is_empty() {
         fs::create_dir(dest_new_path.clone())?;
         copy_dir_recursive(src, dest_new_path.as_path(), target_ext)?;
     } else {
         // If the source path is invalid, play a sound and return an error
+        println!("Please, specify a valid folder to backup.");
         play_sound("valid_folder.mp3");
         return Err(io::Error::new(ErrorKind::NotFound, "Source path not found"));
     }
@@ -57,6 +58,7 @@ fn find_usb(min_space: u64) -> io::Result<std::path::PathBuf> {
         }
 
         // If no suitable USB drive is found
+        println!("External disk not found. Please, connect ones to start backup.");
         play_sound("disk_not_found.mp3");
         thread::sleep(Duration::from_secs(10)); // Wait for 10 seconds before retrying
     }
