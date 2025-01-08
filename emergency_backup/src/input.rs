@@ -1,56 +1,169 @@
-use winit::dpi::LogicalPosition;
-use winit::event::{ElementState, MouseButton};
-use std::sync::MutexGuard;
+#[derive(Debug)]
+pub enum Status {
+    InsideCurrentArea,
+    InsideNextArea,
+    ActivationShapeCompleted,
+    ConfirmationShapeCompleted,
+    OutsideBoundaries,
+}
 
-pub fn handle_mouse_input(button: MouseButton, state: ElementState, left_button_pressed: &mut MutexGuard<bool>) {
-    match (state, button) {
-        (ElementState::Pressed, MouseButton::Left) => {
-            **left_button_pressed = true;
-        }
-        (ElementState::Released, MouseButton::Left) => {
-            **left_button_pressed = false;
-        }
-        _ => (),
+#[derive(Copy, Clone, Debug)]
+pub struct Coordinate {
+    pub x: i32,
+    pub y: i32,
+}
+
+#[derive(Copy, Clone, Debug)]
+pub struct Area {
+    pub top_left: Coordinate,
+    pub bottom_right: Coordinate,
+}
+
+impl Area {
+    pub fn new(start: Coordinate, end: Coordinate) -> Self {
+        Area { top_left: start, bottom_right: end }
+    }
+
+    pub fn contains(&self, point: &Coordinate) -> bool {
+        point.x >= self.top_left.x && point.x <= self.bottom_right.x &&
+        point.y >= self.top_left.y && point.y <= self.bottom_right.y
     }
 }
 
-pub fn is_circle_drawn(positions: &[LogicalPosition<f64>]) -> bool {
-    if positions.len() < 10 {
-        return false;
-    }
-
-    let sum_x: f64 = positions.iter().map(|pos| pos.x).sum();
-    let sum_y: f64 = positions.iter().map(|pos| pos.y).sum();
-    let center_x = sum_x / positions.len() as f64;
-    let center_y = sum_y / positions.len() as f64;
-
-    let avg_radius: f64 = positions
-        .iter()
-        .map(|pos| ((pos.x - center_x).powi(2) + (pos.y - center_y).powi(2)).sqrt())
-        .sum::<f64>()
-        / positions.len() as f64;
-
-    let tolerance = avg_radius * 0.3;
-    positions.iter().all(|pos| {
-        let distance = ((pos.x - center_x).powi(2) + (pos.y - center_y).powi(2)).sqrt();
-        (distance - avg_radius).abs() < tolerance
-    })
+pub struct Tracker {
+    shape: u8,
+    screen_width: i32,
+    screen_height: i32,
+    path: Vec<Area>,
+    position: usize,
 }
 
-// Nuova funzione per verificare se un tratto orizzontale è stato disegnato
-pub fn is_horizontal_line_drawn(positions: &[LogicalPosition<f64>]) -> bool {
-    if positions.len() < 2 {
-        return false; // Non abbastanza punti per un tratto
+impl Tracker {
+    pub fn new(width: i32, height: i32) -> Self {
+        Tracker {
+            shape: 0,
+            screen_width: width,
+            screen_height: height,
+            path: generate_path(width, height, 0),
+            position: 0,
+        }
     }
 
-    let first_pos = positions.first().unwrap();
-    let last_pos = positions.last().unwrap();
+    // Updates the tracker based on mouse position
+    pub fn update(&mut self, point: Coordinate) -> Status {
+        let current_area = &self.path[self.position];
+        
+        if current_area.contains(&point) {
+            Status::InsideCurrentArea
+        } else if self.position < self.path.len() - 1 && self.path[self.position + 1].contains(&point) {
+            self.position += 1;
+            if self.position == self.path.len() - 1 {
+                self.handle_shape_completion()
+            } else {
+                Status::InsideNextArea
+            }
+        } else {
+            self.position = 0;
+            Status::OutsideBoundaries
+        }
+    }
 
-    let tolerance = 10.0; // Tolleranza per la verifica di un tratto orizzontale
+    // Handles completion of shapes and switches modes
+    fn handle_shape_completion(&mut self) -> Status {
+        if self.shape == 0 {
+            self.shape = 1;
+            self.position = 0;
+            self.path = generate_path(self.screen_width, self.screen_height, 1);
+            Status::ActivationShapeCompleted
+        } else {
+            self.shape = 0;
+            self.position = 0;
+            self.path = generate_path(self.screen_width, self.screen_height, 0);
+            Status::ConfirmationShapeCompleted
+        }
+    }
+}
 
-    // Verifica se il movimento è stato principalmente orizzontale
-    let is_horizontal = (last_pos.y - first_pos.y).abs() < tolerance;
-    let is_long_enough = (last_pos.x - first_pos.x).abs() > 400.0; // Controlla che il tratto sia sufficientemente lungo
+// General function to generate paths
+fn generate_path(w: i32, h: i32, shape: u8) -> Vec<Area> {
+    let mut path: Vec<Area> = Vec::<Area>::new();
 
-    is_horizontal && is_long_enough
+    let min_cells = 8;
+    let cell_size = h / min_cells;
+    let extra_cells = (w - h) / cell_size;
+    let mut i = 0;
+
+    if shape == 0 {
+
+        // vertical, left line
+        while i < min_cells - 1 {
+            path.push(Area {
+                top_left: Coordinate { x: -100, y: i * cell_size },
+                bottom_right: Coordinate { x: cell_size, y: (i + 1) * cell_size },
+            });
+            i += 1;
+        }
+        path.push(Area {
+            top_left: Coordinate { x: -100, y: i * cell_size },
+            bottom_right: Coordinate { x: cell_size, y: h + 100},
+        });
+
+        // horizontal, bottom line
+        i = 1;
+        while i < min_cells + extra_cells - 1 {
+            path.push(Area {
+                top_left: Coordinate { x: i * cell_size, y: h - cell_size },
+                bottom_right: Coordinate { x: (i + 1) * cell_size, y: h + 100 },
+            });
+            i += 1;
+        }
+        path.push(Area {
+            top_left: Coordinate { x: i * cell_size, y: h - cell_size },
+            bottom_right: Coordinate { x: w + 100, y: h + 100 },
+        });
+
+        // vertical, right line
+        i = 1;
+        while i < min_cells - 1 {
+            path.push(Area {
+                top_left: Coordinate { x: w - cell_size, y: h - (i + 1) * cell_size },
+                bottom_right: Coordinate { x: w + 100, y: h - i * cell_size },
+            });
+            i += 1;
+        }
+        path.push(Area {
+            top_left: Coordinate { x: w - cell_size, y: -100 },
+            bottom_right: Coordinate { x: w + 100, y: h - i * cell_size },
+        });
+
+        // horizontal, top line
+        i = 1;
+        while i < min_cells + extra_cells - 2 {
+            path.push(Area {
+                top_left: Coordinate { x: w - (i + 1) * cell_size, y: -100 },
+                bottom_right: Coordinate { x: w - i * cell_size, y: cell_size },
+            });
+            i += 1;
+        }
+        path.push(Area {
+            top_left: Coordinate { x: cell_size, y: -100 },
+            bottom_right: Coordinate { x: w - i * cell_size, y: cell_size },
+        });
+
+    } else {
+        // Generates a horizontal line shape path
+        while i < min_cells + extra_cells - 1 {
+            path.push(Area {
+                top_left: Coordinate { x: i * cell_size, y: h / 2 - 2 * cell_size },
+                bottom_right: Coordinate { x: (i + 1) * cell_size, y: h / 2 + 2 * cell_size },
+            });
+            i += 1;
+        }
+        path.push(Area {
+            top_left: Coordinate { x: i * cell_size, y: h / 2 - 2 * cell_size },
+            bottom_right: Coordinate { x: w, y: h / 2 + 2 * cell_size },
+        });
+    }
+    path
+
 }

@@ -1,68 +1,117 @@
-use chrono::Local;
-use fs_extra::dir::{copy, CopyOptions};
-use std::error::Error;
 use std::fs;
-use std::path::{Path, PathBuf};
-use sysinfo::{Disks, System};
+use std::io;
+use std::io::ErrorKind;
+use std::path::Path;
+use std::{thread, time::Duration};
+use sysinfo::{System, Disks};
+use chrono::Local;
+use crate::gui::AppConfig;
+use crate::event_manager::play_sound;
 
-pub fn perform_backup(source: &str) -> Result<(), Box<dyn Error>> {
-    let source_size = get_directory_size(source)?;
-    let connected_device = get_connected_device(source_size);
+pub fn perform_backup() -> io::Result<()> {
+    // Load the configuration settings from the default config
+    let config = AppConfig::load();
 
-    if connected_device.to_str().unwrap() == "" {
-        return Err("No connected device found".into());
+    // Define the source path and the file extension for filtering files
+    let src: &Path = Path::new(config.source_dir.as_str());
+    let mut target_ext = config.file_extension.as_str();
+    if target_ext.is_empty() {
+       target_ext = "all";
     }
 
-    let options = CopyOptions::new();
+    // Calculate the total space required to copy the files
+    let required_space = get_dir_size(src, target_ext)?;
 
-    if !Path::new(source).exists() {
-        return Err(format!("Source directory '{}' doesn't exist", source).into());
+    // Find a USB drive with enough available space (retrying if necessary)
+    let dst = find_usb(required_space)?;
+
+    let time = Local::now().format("%Y-%m-%d-%H-%M-%S").to_string();
+    let new_name = format!("{}_{}", src.file_name().unwrap().to_str().unwrap(), time);
+    let dest_new_path = dst.join(new_name);
+
+    // Check if both source and destination paths exist 
+    if src.exists() && dst.exists() && !config.source_dir.is_empty() {
+        fs::create_dir(dest_new_path.clone())?;
+        copy_dir_recursive(src, dest_new_path.as_path(), target_ext)?;
+    } else {
+        // If the source path is invalid, play a sound and return an error
+        println!("Please, specify a valid folder to backup.");
+        play_sound("valid_folder.mp3");
+        return Err(io::Error::new(ErrorKind::NotFound, "Source path not found"));
     }
 
-    // Current date and time
-    let now = Local::now();
-    let backup_folder_name = format!("backup_{}", now.format("%Y-%m-%d_%H-%M-%S"));
-
-    let backup_destination = connected_device.join(&backup_folder_name);
-    fs::create_dir_all(&backup_destination)?;
-
-    copy(source, &backup_destination, &options)?;
-
-    println!(
-        "Backup completed. Source: '{}', Destination: '{}'",
-        source,
-        backup_destination.to_str().unwrap()
-    );
     Ok(())
 }
 
-// Retrieve the first connected device with enough space
-pub fn get_connected_device(source_size: u64) -> PathBuf {
-    let mut device = PathBuf::new();
-    let mut sys = System::new_all();
-    sys.refresh_all();
+fn find_usb(min_space: u64) -> io::Result<std::path::PathBuf> {
+    loop {
+        let mut system = System::new_all();
+        system.refresh_all();
+        
+        let disks = Disks::new_with_refreshed_list();
 
-    let disks = Disks::new_with_refreshed_list();
-    for disk in &disks {
-        if disk.is_removable() && disk.available_space() > source_size && !disk.is_read_only() {
-            device = disk.mount_point().to_path_buf();
-            break;
+        // Iterate over all disks and check if there is a removable disk with enough available space
+        for disk in &disks {
+            if disk.is_removable() && disk.available_space() > min_space && !disk.is_read_only() {
+                return Ok(disk.mount_point().to_path_buf());
+            }
         }
+
+        // If no suitable USB drive is found
+        println!("External disk not found. Please, connect ones to start backup.");
+        play_sound("disk_not_found.mp3");
+        thread::sleep(Duration::from_secs(10)); // Wait for 10 seconds before retrying
     }
-    device
 }
 
-// Get the size of a directory and its subdirectories
-pub fn get_directory_size(path: &str) -> Result<u64, Box<dyn Error>> {
+/// Calculates the total size of files to be copied in a directory (recursively)
+fn get_dir_size(path: &Path, target_ext: &str) -> io::Result<u64> {
     let mut total_size = 0;
+
+    // Iterate over all entries in the directory
     for entry in fs::read_dir(path)? {
         let entry = entry?;
         let path = entry.path();
+
         if path.is_dir() {
-            total_size += get_directory_size(path.to_str().unwrap())?;
+            total_size += get_dir_size(&path, target_ext)?;
         } else {
-            total_size += path.metadata()?.len();
+            if target_ext == "all" {
+                total_size += path.metadata()?.len();
+            } else if let Some(ext) = path.extension() {
+                if ext.to_str().unwrap() == target_ext {
+                    total_size += path.metadata()?.len();
+                }
+            }
         }
     }
+
     Ok(total_size)
+}
+
+fn copy_dir_recursive(src: &Path, dst: &Path, target_ext: &str) -> io::Result<()> {
+    if !dst.exists() {
+        fs::create_dir(dst)?;
+    }
+
+    // Iterate over all entries in the source directory
+    for entry in fs::read_dir(src)? {
+        let entry = entry?;
+        let path = entry.path();
+        let dest_path = dst.join(entry.file_name());
+
+        if path.is_dir() {
+            copy_dir_recursive(&path, &dest_path, target_ext)?;
+        } else {
+            if target_ext == "all" {
+                fs::copy(&path, &dest_path)?;
+            } else if let Some(ext) = path.extension() {
+                if ext.to_str().unwrap() == target_ext {
+                    fs::copy(&path, &dest_path)?;
+                }
+            }
+        }
+    }
+
+    Ok(())
 }

@@ -1,144 +1,133 @@
-use rodio::{Decoder, OutputStream, Sink};
+use eframe::egui::{self, Button};
+use egui::viewport::ViewportBuilder;
+use serde::{Deserialize, Serialize};
+
+use image::open;
 use std::fs::File;
-use std::io::BufReader;
-use std::sync::{Arc, Mutex};
-use std::thread;
-use std::time::{Duration, Instant};
+use std::path::Path;
+use std::sync::Arc;
 
-use crate::backup::{get_connected_device, perform_backup};
-use crate::input::{handle_mouse_input, is_circle_drawn, is_horizontal_line_drawn};
-use winit::{
-    dpi::{LogicalPosition, PhysicalSize},
-    event::{Event, WindowEvent},
-    event_loop::{ControlFlow, EventLoop},
-    window::{Window, WindowBuilder},
-};
-
-// Play sound file
-fn play_sound(file_path: &str) {
-    let (_stream, stream_handle) = OutputStream::try_default().unwrap();
-    let sink = Sink::try_new(&stream_handle).unwrap();
-
-    let file = BufReader::new(File::open(file_path).unwrap());
-    let source = Decoder::new(file).unwrap();
-    sink.append(source);
-
-    sink.sleep_until_end();
+#[derive(Serialize, Deserialize, Default, Clone)]
+pub struct AppConfig {
+    pub source_dir: String,     
+    pub file_extension: String, 
 }
 
-pub fn create_window(event_loop: &EventLoop<()>) -> Window {
-    let window = WindowBuilder::new()
-        .with_title("Backup Tool")
-        .build(event_loop)
-        .unwrap();
-
-    let monitor = &event_loop.primary_monitor().unwrap();
-
-    // Fullscreen window
-    let size = monitor.size();
-    window.set_outer_position(LogicalPosition::new(0, 0));
-    window.set_inner_size(PhysicalSize::new(size.width, size.height));
-
-    window
-}
-
-pub fn run(event_loop: EventLoop<()>, window: Window, source_dir: String) {
-    let mouse_positions = Arc::new(Mutex::new(Vec::new()));
-    let left_button_pressed = Arc::new(Mutex::new(false));
-    let control_flow = Arc::new(Mutex::new(ControlFlow::Wait)); // ControlFlow shared between the event loop and the main thread
-
-    let mouse_positions_clone = Arc::clone(&mouse_positions);
-    let left_button_pressed_clone = Arc::clone(&left_button_pressed);
-    let control_flow_clone = Arc::clone(&control_flow);
-
-    let mut awaiting_confirmation = false;
-    let mut initial_audio_played = false; // Flag to ensure initial audio is played only once
-    let start_time = Instant::now(); 
-
-    event_loop.run(move |event, _, control_flow_ref| {
-        // Delay initial audio
-        if !initial_audio_played && start_time.elapsed() > Duration::from_millis(100) {
-            play_sound("src/audio/activation_command.mp3");
-            initial_audio_played = true;
+impl AppConfig {
+    pub fn load() -> Self {
+        if Path::new("config.json").exists() {
+            let file = File::open("config.json").expect("Unable to open configuration file");
+            serde_json::from_reader(file).expect("Configuration file parsing error")
+        } else {
+            Self::default() // Return default config if no config file exists
         }
+    }
 
-        *control_flow_ref = *control_flow.lock().unwrap(); // Update the control flow
+    /// Saves the current configuration to `config.json`
+    fn save(&self) {
+        let file = File::create("config.json").expect("Unable to create configuration file");
+        serde_json::to_writer_pretty(file, self).expect("Error saving configuration");
+    }
+}
 
-        match event {
-            Event::WindowEvent {
-                event: WindowEvent::CloseRequested,
-                ..
-            } => {
-                *control_flow_ref = ControlFlow::Exit;
-            }
-            Event::WindowEvent {
-                event: WindowEvent::MouseInput { state, button, .. },
-                ..
-            } => {
-                let mut left_button_pressed = left_button_pressed_clone.lock().unwrap();
-                handle_mouse_input(button, state, &mut left_button_pressed);
+pub struct MyApp {
+    config: AppConfig,
+    selected_source: String,
+    selected_extension: String,
+}
 
-                if state == winit::event::ElementState::Released
-                    && button == winit::event::MouseButton::Left
+impl MyApp {
+    /// Initializes a new instance of the app, loading the configuration from the file
+    pub fn new() -> Self {
+        let config = AppConfig::load();
+        Self {
+            config: config.clone(),
+            selected_source: config.source_dir.clone(),
+            selected_extension: config.file_extension.clone(),
+        }
+    }
+}
+
+impl eframe::App for MyApp {
+    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+
+        egui::CentralPanel::default().show(ctx, |ui| {
+            ui.vertical_centered(|ui| {
+                ui.add_space(30.0); 
+                ui.heading("Select backup source:"); 
+                ui.add_space(10.0);
+
+                // Button to pick the source folder
+                if ui
+                    .add(
+                        Button::new(&self.selected_source)
+                            .min_size(egui::vec2(40.0, 30.0))
+                            .truncate(),
+                    )
+                    .clicked()
                 {
-                    // Reset the mouse positions when the left button is released
-                    let mut mouse_positions = mouse_positions_clone.lock().unwrap();
-                    mouse_positions.clear();
-                }
-            }
-            Event::WindowEvent {
-                event: WindowEvent::CursorMoved { position, .. },
-                ..
-            } => {
-                let left_button_pressed = *left_button_pressed_clone.lock().unwrap();
-                if left_button_pressed {
-                    let logical_position: LogicalPosition<f64> =
-                        position.to_logical(window.scale_factor());
-                    let mut mouse_positions = mouse_positions_clone.lock().unwrap();
-                    mouse_positions.push(logical_position);
-
-                    if !awaiting_confirmation && is_circle_drawn(&mouse_positions) {
-                        play_sound("src/audio/confirmation_command.mp3");
-
-                        awaiting_confirmation = true;
-                        mouse_positions.clear();
-                    }
-                    if awaiting_confirmation && is_horizontal_line_drawn(&mouse_positions) {
-                        // Start the backup process
-                        let source_dir_clone = source_dir.clone();
-                        let control_flow_clone = Arc::clone(&control_flow_clone);
-
-                        thread::spawn(move || {
-                            loop {
-                                // Check if a connected device is available for backup
-                                let device_path = get_connected_device(0); // Assume 0 size for initial check
-                                if device_path.to_str().unwrap() == "" {
-                                    // No device found 
-                                    play_sound("src/audio/disk_not_found.mp3");
-                                    std::thread::sleep(std::time::Duration::from_secs(5));
-                                } else {
-                                    // Device detected, proceed with backup
-                                    play_sound("src/audio/backup_started.mp3");
-
-                                    if let Err(e) = perform_backup(&source_dir_clone) {
-                                        println!("Errore durante il backup: {}", e);
-                                    } else {
-                                        play_sound("src/audio/backup_completed.mp3");
-
-                                        // Set ControlFlow to Exit after completion
-                                        let mut control_flow = control_flow_clone.lock().unwrap();
-                                        *control_flow = ControlFlow::Exit;
-                                    }
-                                    break; // Exit the loop after backup completes
-                                }
-                            }
-                        });
-
-                        mouse_positions.clear();
+                    if let Some(path) = rfd::FileDialog::new().pick_folder() {
+                        self.selected_source = path.display().to_string(); // Update selected source path
                     }
                 }
-            }
-            _ => (),
-        }
-    });
+
+                ui.add_space(30.0);
+                ui.heading("File extension to include (optional):"); // Heading for file extension input
+                ui.add_space(10.0);
+
+                // Input field for file extension
+                ui.text_edit_singleline(&mut self.selected_extension);
+                ui.add_space(30.0);
+
+                // Confirm button to save the configuration
+                if ui
+                    .add(Button::new("Confirm").min_size(egui::vec2(80.0, 40.0)))
+                    .clicked()
+                {
+                    // Save the selected configuration
+                    self.config.source_dir = self.selected_source.clone();
+                    self.config.file_extension = self.selected_extension.clone();
+                    self.config.save();
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                }
+            });
+        });
+    }
+}
+
+pub fn start_gui() {
+    let img_path = if cfg!(debug_assertions) {
+        std::path::Path::new("src/images/backup_icon.png").to_path_buf()     // Load the backup icon image
+    } else {
+        let exe_path = std::env::current_exe().unwrap();
+        exe_path.parent().unwrap().join("images/backup_icon.png")
+    };
+
+    let img = open(img_path).expect("Unable to load image");
+    let icon_data = img.to_rgba8().into_raw();
+
+    // Configure the window options
+    let options = eframe::NativeOptions {
+        viewport: ViewportBuilder::default()
+            .with_title("Backup Tool") 
+            .with_icon(Arc::new(egui::IconData {
+                rgba: icon_data, 
+                width: img.width() as u32,
+                height: img.height() as u32,
+            }))
+            .with_resizable(false) 
+            .with_maximize_button(false) 
+            .with_close_button(false) // Disable close button
+            .with_max_inner_size(egui::Vec2::new(500.0, 300.0)), 
+        ..Default::default()
+    };
+
+    // Start the native application
+    eframe::run_native(
+        "Backup Tool",                              
+        options,                                    
+        Box::new(|_cc| Ok(Box::new(MyApp::new()))), // Initialize the app
+    )
+    .expect("Error starting the application");
 }

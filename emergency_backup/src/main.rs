@@ -1,14 +1,17 @@
-mod backup;
-mod gui;
-mod input;
-
-use winit::event_loop::EventLoop;
-
+use std::thread;
+use emergency_backup::event_manager;
+use emergency_backup::gui;
 fn main() {
-    let event_loop = EventLoop::new();
-    let window = gui::create_window(&event_loop);
+    gui::start_gui();
 
-    let source_directory = "../source_folder".to_string();
+    let events =  thread::spawn(|| {
+        event_manager::manage_events();
 
-    gui::run(event_loop, window, source_directory);
+        loop {
+            thread::sleep(std::time::Duration::from_secs(1));
+        }
+    });
+
+    events.join().unwrap();
+    
 }
